@@ -1,0 +1,1223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Clinic — Doctor Payouts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.0/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --bg: #0d0e10;
+  --bg-elev: #15171b;
+  --bg-card: #1a1d22;
+  --border: #2a2e35;
+  --border-soft: #1f2228;
+  --text: #e8e6e1;
+  --text-dim: #8a8d93;
+  --text-faint: #5a5d63;
+  --accent: #d4a373;
+  --accent-soft: #d4a37320;
+  --good: #7fb06b;
+  --warn: #d4a373;
+  --bad: #c9645a;
+  --display: 'Fraunces', Georgia, serif;
+  --body: 'Manrope', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--text); font-family: var(--body); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(circle at 15% 10%, #1f2228 0%, transparent 50%), radial-gradient(circle at 85% 90%, #1a1d22 0%, transparent 50%); pointer-events: none; z-index: 0; }
+.app { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
+header.topbar { display: flex; justify-content: space-between; align-items: center; padding: 18px 32px; border-bottom: 1px solid var(--border-soft); background: rgba(13,14,16,0.85); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 100; }
+.brand { display: flex; align-items: baseline; gap: 12px; }
+.brand h1 { font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: -0.02em; }
+.brand .tag { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.2em; color: var(--text-faint); border: 1px solid var(--border); padding: 3px 8px; border-radius: 2px; }
+nav.tabs { display: flex; gap: 4px; }
+nav.tabs button { background: transparent; color: var(--text-dim); border: none; padding: 8px 14px; font-family: var(--body); font-size: 13px; font-weight: 500; letter-spacing: 0.01em; cursor: pointer; border-radius: 4px; transition: all 0.15s; }
+nav.tabs button:hover { color: var(--text); background: var(--bg-elev); }
+nav.tabs button.active { color: var(--accent); background: var(--accent-soft); }
+main { flex: 1; padding: 32px; max-width: 1400px; margin: 0 auto; width: 100%; }
+.view { display: none; animation: fadeIn 0.3s ease-out; }
+.view.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.view-header { margin-bottom: 28px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; }
+.view-header h2 { font-family: var(--display); font-weight: 600; font-size: 36px; letter-spacing: -0.025em; }
+.view-header .subtitle { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
+.view-header .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; gap: 6px; background: var(--bg-card); color: var(--text); border: 1px solid var(--border); padding: 9px 14px; font-family: var(--body); font-size: 13px; font-weight: 500; border-radius: 4px; cursor: pointer; transition: all 0.15s; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn-primary { background: var(--accent); color: #1a1208; border-color: var(--accent); font-weight: 600; }
+.btn-primary:hover { background: #e0b285; color: #1a1208; }
+.btn-danger { color: var(--bad); border-color: var(--border); }
+.btn-danger:hover { border-color: var(--bad); background: #2a1a18; color: var(--bad); }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+.card { background: var(--bg-card); border: 1px solid var(--border-soft); border-radius: 6px; padding: 22px; }
+.card h3 { font-family: var(--display); font-weight: 600; font-size: 17px; margin-bottom: 14px; letter-spacing: -0.01em; }
+.card .label { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--text-faint); margin-bottom: 6px; }
+.grid { display: grid; gap: 16px; }
+.grid-3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.grid-4 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.tile { background: var(--bg-card); border: 1px solid var(--border-soft); border-radius: 6px; padding: 20px; cursor: pointer; transition: border-color 0.15s; }
+.tile:hover { border-color: var(--accent); }
+.tile .doctor-name { font-family: var(--display); font-weight: 600; font-size: 18px; margin-bottom: 2px; letter-spacing: -0.01em; }
+.tile .doctor-spec { font-size: 12px; color: var(--text-dim); margin-bottom: 18px; }
+.tile .stat-row { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0; border-top: 1px dashed var(--border-soft); }
+.tile .stat-row:first-of-type { border-top: none; padding-top: 0; }
+.tile .stat-label { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--text-faint); }
+.tile .stat-val { font-family: var(--display); font-weight: 600; font-size: 18px; letter-spacing: -0.01em; }
+.tile .stat-val.pending { color: var(--accent); font-size: 22px; }
+.tile .stat-val.paid-up { color: var(--good); }
+.form-row { display: grid; gap: 14px; margin-bottom: 14px; }
+.form-row.cols-2 { grid-template-columns: 1fr 1fr; }
+.form-row.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+@media (max-width: 700px) { .form-row.cols-2, .form-row.cols-3 { grid-template-columns: 1fr; } }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field label { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--text-dim); }
+.field input, .field select, .field textarea { background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); padding: 10px 12px; border-radius: 4px; font-family: var(--body); font-size: 14px; transition: border-color 0.15s; }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--accent); }
+.field input[type=number] { font-family: var(--mono); }
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 6px; }
+table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.tbl th { background: var(--bg-elev); text-align: left; padding: 10px 12px; font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--text-dim); font-weight: 500; border-bottom: 1px solid var(--border); }
+table.tbl td { padding: 10px 12px; border-bottom: 1px solid var(--border-soft); }
+table.tbl tr:last-child td { border-bottom: none; }
+table.tbl tr:hover td { background: rgba(212, 163, 115, 0.04); }
+table.tbl td.num, table.tbl th.num { font-family: var(--mono); text-align: right; }
+table.tbl tr.total-row td { font-weight: 700; background: var(--bg-elev); }
+.proc-input-row { display: grid; grid-template-columns: 1fr 100px 110px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--border-soft); }
+.proc-input-row:last-child { border-bottom: none; }
+.proc-input-row .name { font-size: 14px; }
+.proc-input-row .rate { font-family: var(--mono); font-size: 11px; color: var(--text-faint); text-align: right; }
+.proc-input-row input { background: var(--bg-elev); border: 1px solid var(--border); color: var(--text); padding: 7px 10px; font-family: var(--mono); font-size: 13px; border-radius: 3px; }
+.proc-input-row input:focus { outline: none; border-color: var(--accent); }
+.breakdown { background: var(--bg-elev); border: 1px solid var(--border-soft); border-radius: 6px; padding: 18px 22px; margin: 16px 0; font-family: var(--mono); font-size: 13px; }
+.breakdown .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--border-soft); }
+.breakdown .row:last-child { border-bottom: none; }
+.breakdown .row.emphasis { border-top: 2px solid var(--accent); padding-top: 12px; margin-top: 6px; font-weight: 600; color: var(--accent); }
+.breakdown .row .lbl { color: var(--text-dim); }
+.breakdown .row .val { color: var(--text); }
+.breakdown .row.emphasis .lbl, .breakdown .row.emphasis .val { color: var(--accent); }
+.badge { display: inline-block; font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; padding: 2px 7px; border-radius: 2px; border: 1px solid var(--border); color: var(--text-dim); }
+.badge.good { color: var(--good); border-color: var(--good); }
+.badge.bad { color: var(--bad); border-color: var(--bad); }
+.badge.warn { color: var(--warn); border-color: var(--warn); }
+.toast { position: fixed; bottom: 24px; right: 24px; background: var(--bg-card); border: 1px solid var(--border); padding: 12px 18px; border-radius: 4px; font-size: 13px; z-index: 1000; animation: slideIn 0.25s ease-out; max-width: 400px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+.toast.good { border-left: 3px solid var(--good); }
+.toast.bad { border-left: 3px solid var(--bad); }
+@keyframes slideIn { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: flex-start; justify-content: center; z-index: 200; padding: 60px 20px 20px; overflow-y: auto; }
+.modal-bg.open { display: flex; }
+.modal { background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 28px; width: 100%; max-width: 600px; position: relative; }
+.modal h3 { font-family: var(--display); font-weight: 600; font-size: 22px; margin-bottom: 20px; letter-spacing: -0.015em; }
+.modal .close { position: absolute; top: 14px; right: 14px; background: none; border: none; color: var(--text-dim); font-size: 22px; cursor: pointer; }
+.modal .close:hover { color: var(--text); }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+.empty { text-align: center; padding: 40px 20px; color: var(--text-faint); font-style: italic; }
+.setup-screen { max-width: 720px; margin: 60px auto; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 40px; }
+.setup-screen h2 { font-family: var(--display); font-size: 32px; font-weight: 600; margin-bottom: 12px; }
+.setup-screen ol { margin: 16px 0 16px 20px; line-height: 1.9; color: var(--text-dim); }
+.setup-screen ol li strong { color: var(--text); }
+.setup-screen code { font-family: var(--mono); background: var(--bg-elev); padding: 2px 6px; border-radius: 2px; font-size: 13px; color: var(--accent); word-break: break-all; }
+.setup-screen .url-input { width: 100%; padding: 14px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-family: var(--mono); font-size: 13px; }
+.setup-screen .url-input:focus { outline: none; border-color: var(--accent); }
+@media (max-width: 700px) {
+  header.topbar { padding: 14px 16px; flex-wrap: wrap; }
+  nav.tabs { width: 100%; overflow-x: auto; padding-top: 8px; }
+  main { padding: 20px 16px; }
+  .view-header h2 { font-size: 28px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ===== Setup Screen (shown if no API URL saved) ===== -->
+<div id="setup-screen" class="setup-screen" style="display:none;">
+  <h2>One-time setup</h2>
+  <p style="color: var(--text-dim); margin-bottom: 18px;">Paste your Apps Script Web App URL below, and the app will save it locally. You only do this once on this device.</p>
+  <ol>
+    <li><strong>Open Google Sheets</strong> → create a new blank sheet.</li>
+    <li><strong>Extensions → Apps Script.</strong> Delete what's there, paste the <code>Code.gs</code> file, save (💾).</li>
+    <li>From the function dropdown pick <code>init</code> → click <strong>Run</strong> → authorize when asked. (Click "Advanced → Go to project (unsafe) → Allow" — it's your own script.)</li>
+    <li><strong>Deploy → New deployment</strong> → gear icon → <strong>Web app</strong> → Execute as <strong>Me</strong>, Access <strong>Anyone</strong> → <strong>Deploy</strong> → copy the URL.</li>
+    <li>Paste it here:</li>
+  </ol>
+  <input class="url-input" id="setup-url" placeholder="https://script.google.com/macros/s/AKfycbz...../exec" style="margin-top: 14px;">
+  <div style="margin-top: 16px; display: flex; gap: 10px;">
+    <button class="btn btn-primary" onclick="App.saveUrl()">Save & Connect</button>
+    <button class="btn" onclick="App.testUrl()">Test Connection</button>
+  </div>
+  <p id="setup-status" style="margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--text-faint);"></p>
+</div>
+
+<!-- ===== Main App ===== -->
+<div class="app" id="main-app" style="display:none;">
+  <header class="topbar">
+    <div class="brand">
+      <h1 id="clinic-name">Clinic</h1>
+      <span class="tag">Payout Ledger</span>
+    </div>
+    <nav class="tabs">
+      <button data-view="dashboard" class="active">Dashboard</button>
+      <button data-view="entry">Daily Entry</button>
+      <button data-view="attendance">Attendance</button>
+      <button data-view="report">Report</button>
+      <button data-view="masters">Masters</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="view active" id="view-dashboard">
+      <div class="view-header">
+        <div>
+          <h2>Dashboard</h2>
+          <div class="subtitle" id="dashboard-period-label"></div>
+        </div>
+        <div class="actions">
+          <select class="btn" id="dashboard-period"></select>
+          <button class="btn" onclick="App.refresh()">↻ Refresh</button>
+          <button class="btn" onclick="App.disconnect()">Reset URL</button>
+        </div>
+      </div>
+      <div class="grid grid-3" id="dashboard-tiles"></div>
+    </section>
+
+    <section class="view" id="view-entry">
+      <div class="view-header">
+        <div><h2>Daily Entry</h2><div class="subtitle">Log procedures performed each day</div></div>
+      </div>
+      <div class="card">
+        <div class="form-row cols-2">
+          <div class="field"><label>Doctor</label><select id="entry-doctor"></select></div>
+          <div class="field"><label>Date</label><input type="date" id="entry-date"></div>
+        </div>
+        <div id="entry-procedures" style="margin-top: 16px;"></div>
+        <div class="form-row cols-2" style="margin-top: 16px;">
+          <div class="field"><label>Patient name (optional)</label><input id="entry-patient"></div>
+          <div class="field"><label>Mobile (optional)</label><input id="entry-mobile"></div>
+        </div>
+        <div class="field"><label>Notes (optional)</label><input id="entry-notes"></div>
+        <div style="margin-top: 18px; display: flex; gap: 8px;">
+          <button class="btn btn-primary" onclick="App.saveEntry()">Save Entry</button>
+          <button class="btn" onclick="App.clearEntry()">Clear</button>
+        </div>
+      </div>
+      <div class="view-header" style="margin-top: 32px;">
+        <h3 style="font-family: var(--display); font-size: 22px;">Recent entries</h3>
+      </div>
+      <div id="recent-entries"></div>
+    </section>
+
+    <section class="view" id="view-attendance">
+      <div class="view-header">
+        <div><h2>Attendance</h2><div class="subtitle">Mark absence or leave for any doctor</div></div>
+      </div>
+      <div class="card">
+        <div class="form-row cols-3">
+          <div class="field"><label>Doctor</label><select id="att-doctor"></select></div>
+          <div class="field"><label>Date</label><input type="date" id="att-date"></div>
+          <div class="field"><label>Status</label><select id="att-status"><option value="absent">Absent</option><option value="leave">Leave</option></select></div>
+        </div>
+        <div class="field"><label>Notes</label><input id="att-notes"></div>
+        <div style="margin-top: 16px;"><button class="btn btn-primary" onclick="App.saveAttendance()">Save</button></div>
+      </div>
+      <div class="view-header" style="margin-top: 32px;">
+        <h3 style="font-family: var(--display); font-size: 22px;">Recent absences</h3>
+      </div>
+      <div id="att-list"></div>
+    </section>
+
+    <section class="view" id="view-report">
+      <div class="view-header">
+        <div><h2>Monthly Report</h2><div class="subtitle">Calculation, exports, payment tracking</div></div>
+        <div class="actions">
+          <select class="btn" id="rep-doctor"></select>
+          <select class="btn" id="rep-period"></select>
+          <button class="btn" onclick="App.exportPDF()">Export PDF</button>
+          <button class="btn" onclick="App.exportExcel()">Export Excel</button>
+        </div>
+      </div>
+      <div id="report-body"></div>
+    </section>
+
+    <section class="view" id="view-masters">
+      <div class="view-header"><div><h2>Masters</h2><div class="subtitle">Doctors, procedures, payout rules</div></div></div>
+      <div class="card" style="margin-bottom: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h3 style="font-family: var(--display); font-size: 19px;">Doctors</h3>
+          <button class="btn btn-primary btn-sm" onclick="App.openDoctorModal()">+ Add Doctor</button>
+        </div>
+        <div id="doctors-table"></div>
+      </div>
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h3 style="font-family: var(--display); font-size: 19px;">Procedures</h3>
+          <button class="btn btn-primary btn-sm" onclick="App.openProcedureModal()">+ Add Procedure</button>
+        </div>
+        <div id="procedures-table"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Modals -->
+<div class="modal-bg" id="doctor-modal">
+  <div class="modal">
+    <button class="close" onclick="App.closeModal('doctor-modal')">×</button>
+    <h3 id="doctor-modal-title">Add Doctor</h3>
+    <input type="hidden" id="doc-id">
+    <div class="form-row cols-2">
+      <div class="field"><label>Name</label><input id="doc-name"></div>
+      <div class="field"><label>Specialty</label><input id="doc-specialty"></div>
+    </div>
+    <div class="form-row cols-2">
+      <div class="field"><label>Weekly off (comma-separated)</label><input id="doc-weekly-off" placeholder="Sunday or Sunday,Thursday"></div>
+      <div class="field"><label>Absence deduction (₹/day)</label><input type="number" id="doc-absence-ded" value="0"></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>Payout rule</label>
+        <select id="doc-payout-rule">
+          <option value="min_guarantee_or_pct">Min guarantee OR % (whichever is higher)</option>
+          <option value="slab">Slab (fixed up to threshold + % of excess)</option>
+          <option value="pct_of_collection">% of collection (cash + online)</option>
+          <option value="flat_pct">Flat % of gross</option>
+          <option value="flat_per_procedure">Flat per procedure (rate IS doctor share)</option>
+          <option value="fixed_monthly">Fixed monthly salary</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row" id="doc-params-row"></div>
+    <div class="form-row">
+      <div class="field"><label>Active</label><select id="doc-active"><option value="true">Yes</option><option value="false">No</option></select></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="App.closeModal('doctor-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="App.saveDoctor()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="procedure-modal">
+  <div class="modal">
+    <button class="close" onclick="App.closeModal('procedure-modal')">×</button>
+    <h3 id="procedure-modal-title">Add Procedure</h3>
+    <input type="hidden" id="proc-id">
+    <div class="form-row cols-2">
+      <div class="field"><label>Doctor</label><select id="proc-doctor"></select></div>
+      <div class="field"><label>Procedure name</label><input id="proc-name"></div>
+    </div>
+    <div class="form-row cols-2">
+      <div class="field"><label>Rate (₹)</label><input type="number" id="proc-rate" value="0"></div>
+      <div class="field"><label>Tracks collection mode (cash + online)</label>
+        <select id="proc-collection"><option value="false">No (count × rate)</option><option value="true">Yes (enter cash + online)</option></select>
+      </div>
+    </div>
+    <div class="form-row"><div class="field"><label>Active</label><select id="proc-active"><option value="true">Yes</option><option value="false">No</option></select></div></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="App.closeModal('procedure-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="App.saveProcedure()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="payment-modal">
+  <div class="modal">
+    <button class="close" onclick="App.closeModal('payment-modal')">×</button>
+    <h3>Record Payment</h3>
+    <div class="form-row cols-2">
+      <div class="field"><label>Date</label><input type="date" id="pay-date"></div>
+      <div class="field"><label>Amount (₹)</label><input type="number" id="pay-amount"></div>
+    </div>
+    <div class="form-row cols-2">
+      <div class="field"><label>Mode</label><select id="pay-mode"><option>Bank Transfer</option><option>Cash</option><option>Cheque</option><option>UPI</option></select></div>
+      <div class="field"><label>Period (auto)</label><input id="pay-period" readonly></div>
+    </div>
+    <div class="field"><label>Notes</label><input id="pay-notes"></div>
+    <input type="hidden" id="pay-doctor-id">
+    <div class="modal-actions">
+      <button class="btn" onclick="App.closeModal('payment-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="App.savePayment()">Record</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// API CLIENT — talks to Apps Script Web App
+// ============================================================================
+const API = (function () {
+  let URL_ = localStorage.getItem('clinic_api_url') || '';
+  let cache = null;
+
+  function setUrl(u) { URL_ = u; localStorage.setItem('clinic_api_url', u); cache = null; }
+  function getUrl() { return URL_; }
+  function clearUrl() { URL_ = ''; localStorage.removeItem('clinic_api_url'); cache = null; }
+
+  async function call(action, payload, method = 'GET') {
+    if (!URL_) throw new Error('API URL not set');
+    const u = URL_ + (URL_.indexOf('?') === -1 ? '?' : '&') + 'action=' + encodeURIComponent(action);
+    const opts = { method, redirect: 'follow' };
+    if (method === 'POST') {
+      opts.headers = { 'Content-Type': 'text/plain;charset=utf-8' };
+      opts.body = JSON.stringify(payload || {});
+    }
+    const r = await fetch(u, opts);
+    const text = await r.text();
+    let json;
+    try { json = JSON.parse(text); }
+    catch (e) { throw new Error('Bad response from server. Check the URL is correct and deployed as "Anyone access". First 200 chars: ' + text.substring(0, 200)); }
+    if (!json.ok) throw new Error((json.data && json.data.error) || 'Unknown error');
+    return json.data;
+  }
+
+  async function loadAll(force) {
+    if (!cache || force) cache = await call('getAll');
+    return cache;
+  }
+  function invalidate() { cache = null; }
+
+  return {
+    setUrl, getUrl, clearUrl,
+    init: () => call('init'),
+    getAll: (force) => loadAll(force),
+    invalidate,
+    addDoctor:    (d) => call('addDoctor', d, 'POST').then(r => { invalidate(); return r; }),
+    updateDoctor: (d) => call('updateDoctor', d, 'POST').then(r => { invalidate(); return r; }),
+    deleteDoctor: (id) => call('deleteDoctor', { doctor_id: id }, 'POST').then(r => { invalidate(); return r; }),
+    addProcedure:    (p) => call('addProcedure', p, 'POST').then(r => { invalidate(); return r; }),
+    updateProcedure: (p) => call('updateProcedure', p, 'POST').then(r => { invalidate(); return r; }),
+    deleteProcedure: (id) => call('deleteProcedure', { procedure_id: id }, 'POST').then(r => { invalidate(); return r; }),
+    addDailyLog:    (l) => call('addDailyLog', l, 'POST').then(r => { invalidate(); return r; }),
+    deleteDailyLog: (id) => call('deleteDailyLog', { log_id: id }, 'POST').then(r => { invalidate(); return r; }),
+    addAttendance:    (a) => call('addAttendance', a, 'POST').then(r => { invalidate(); return r; }),
+    deleteAttendance: (id) => call('deleteAttendance', { id }, 'POST').then(r => { invalidate(); return r; }),
+    addPayment:    (p) => call('addPayment', p, 'POST').then(r => { invalidate(); return r; }),
+    deletePayment: (id) => call('deletePayment', { payment_id: id }, 'POST').then(r => { invalidate(); return r; })
+  };
+})();
+
+// ============================================================================
+// PAYOUT ENGINE — pure calculation logic
+// ============================================================================
+const PayoutEngine = (function () {
+  function inr(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
+  function parseParams(s) { if (!s) return {}; if (typeof s === 'object') return s; try { return JSON.parse(s); } catch (e) { return {}; } }
+  function periodOf(dateStr) { return String(dateStr).substring(0, 7); }
+  function dayOfWeek(dateStr) { return new Date(dateStr + 'T00:00:00').getDay(); }
+  function dayName(dateStr) { return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][dayOfWeek(dateStr)]; }
+  function weeklyOffNums(s) {
+    if (!s) return [];
+    const map = { Sunday:0, Monday:1, Tuesday:2, Wednesday:3, Thursday:4, Friday:5, Saturday:6 };
+    return String(s).split(',').map(x => map[x.trim()]).filter(n => n !== undefined);
+  }
+  function isCollection(p) { return p.tracks_collection_mode === true || p.tracks_collection_mode === 'TRUE' || p.tracks_collection_mode === 'true'; }
+  function isActive(o) { return o.active === true || o.active === 'TRUE' || o.active === 'true'; }
+  function lineGross(log, procedure) {
+    if (isCollection(procedure)) return Number(log.cash_amount || 0) + Number(log.online_amount || 0);
+    return Number(log.count || 0) * Number(procedure.rate || 0);
+  }
+
+  function calculate(doctor, period, data) {
+    const params = parseParams(doctor.payout_params);
+    const procs = data.procedures.filter(p => p.doctor_id === doctor.doctor_id && isActive(p));
+    const procById = {}; procs.forEach(p => { procById[p.procedure_id] = p; });
+    const logs = data.daily.filter(l => l.doctor_id === doctor.doctor_id && periodOf(l.date) === period);
+
+    const procTotals = {};
+    procs.forEach(p => {
+      procTotals[p.procedure_id] = {
+        procedure_id: p.procedure_id, name: p.procedure_name, rate: Number(p.rate || 0),
+        count: 0, cash: 0, online: 0, gross: 0, tracks_collection: isCollection(p)
+      };
+    });
+
+    let totalGross = 0, totalCash = 0, totalOnline = 0;
+    const dailyRows = [];
+    logs.forEach(l => {
+      const p = procById[l.procedure_id]; if (!p) return;
+      const g = lineGross(l, p); const t = procTotals[l.procedure_id];
+      t.count += Number(l.count || 0); t.cash += Number(l.cash_amount || 0); t.online += Number(l.online_amount || 0); t.gross += g;
+      totalGross += g; totalCash += Number(l.cash_amount || 0); totalOnline += Number(l.online_amount || 0);
+      dailyRows.push({ log_id: l.log_id, date: l.date, procedure_id: l.procedure_id, procedure_name: p.procedure_name,
+        count: Number(l.count || 0), cash: Number(l.cash_amount || 0), online: Number(l.online_amount || 0), gross: g,
+        patient_name: l.patient_name || '', mobile: l.mobile || '', notes: l.notes || '' });
+    });
+    dailyRows.sort((a, b) => a.date.localeCompare(b.date));
+
+    const offDays = weeklyOffNums(doctor.weekly_off);
+    const attendance = data.attendance.filter(a => a.doctor_id === doctor.doctor_id && periodOf(a.date) === period);
+    let absenceCount = 0;
+    const absenceDays = [];
+    attendance.forEach(a => {
+      const dow = dayOfWeek(a.date); const status = String(a.status || '').toLowerCase();
+      if ((status === 'absent' || status === 'leave') && offDays.indexOf(dow) === -1) {
+        absenceCount++; absenceDays.push({ date: a.date, status: a.status, notes: a.notes });
+      }
+    });
+    const absenceDeductionPerDay = Number(doctor.absence_deduction || 0);
+    const totalDeduction = absenceCount * absenceDeductionPerDay;
+
+    let earned = 0, breakdown = [];
+    switch (doctor.payout_rule) {
+      case 'min_guarantee_or_pct': {
+        const min = Number(params.min || 0), pct = Number(params.pct || 0);
+        const pctValue = totalGross * pct, higher = Math.max(min, pctValue);
+        earned = higher;
+        breakdown = [
+          { label: 'Total gross billing', value: totalGross },
+          { label: (pct * 100) + '% of gross', value: pctValue },
+          { label: 'Minimum guarantee', value: min },
+          { label: 'Higher of the two', value: higher, emphasis: true }
+        ];
+        break;
+      }
+      case 'slab': {
+        const fixed = Number(params.fixed || 0), threshold = Number(params.threshold || 0), pct = Number(params.pct || 0);
+        if (totalGross <= threshold) {
+          earned = fixed;
+          breakdown = [{ label: 'Total gross billing', value: totalGross }, { label: 'Up to ' + inr(threshold) + ' → fixed', value: fixed, emphasis: true }];
+        } else {
+          const excess = totalGross - threshold; const extra = excess * pct; earned = fixed + extra;
+          breakdown = [
+            { label: 'Total gross billing', value: totalGross },
+            { label: 'Fixed (up to ' + inr(threshold) + ')', value: fixed },
+            { label: 'Excess over ' + inr(threshold), value: excess },
+            { label: (pct * 100) + '% of excess', value: extra },
+            { label: 'Total earned', value: earned, emphasis: true }
+          ];
+        }
+        break;
+      }
+      case 'pct_of_collection': {
+        const pct = Number(params.pct || 0); earned = (totalCash + totalOnline) * pct;
+        breakdown = [
+          { label: 'Cash collected', value: totalCash },
+          { label: 'Online collected', value: totalOnline },
+          { label: 'Total collection', value: totalCash + totalOnline },
+          { label: (pct * 100) + '% of collection', value: earned, emphasis: true }
+        ];
+        break;
+      }
+      case 'flat_pct': {
+        const pct = Number(params.pct || 0); earned = totalGross * pct;
+        breakdown = [
+          { label: 'Total gross billing', value: totalGross },
+          { label: (pct * 100) + '% share', value: earned, emphasis: true }
+        ];
+        break;
+      }
+      case 'flat_per_procedure':
+        earned = totalGross;
+        breakdown = [{ label: 'Total earned (per-procedure rate)', value: earned, emphasis: true }];
+        break;
+      case 'fixed_monthly':
+        earned = Number(params.amount || 0);
+        breakdown = [{ label: 'Fixed monthly salary', value: earned, emphasis: true }];
+        break;
+      default:
+        earned = 0; breakdown = [{ label: 'Unknown payout rule', value: 0 }];
+    }
+
+    const finalPayable = Math.max(0, earned - totalDeduction);
+    const periodPayments = data.payments.filter(p => p.doctor_id === doctor.doctor_id && p.period === period);
+    const totalPaid = periodPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const pending = finalPayable - totalPaid;
+
+    return {
+      doctor, period, procedures: Object.values(procTotals), dailyRows,
+      totalGross, totalCash, totalOnline,
+      absences: absenceDays, absenceCount, absenceDeductionPerDay, totalDeduction,
+      breakdown, earned, finalPayable,
+      payments: periodPayments, totalPaid, pending
+    };
+  }
+
+  return { calculate, inr, dayName };
+})();
+
+// ============================================================================
+// MAIN APP CONTROLLER
+// ============================================================================
+const App = (function () {
+  let state = { data: null, currentView: 'dashboard', selectedReport: { doctor_id: null, period: null } };
+
+  // ===== Boot =====
+  async function boot() {
+    if (!API.getUrl()) { showSetup(); return; }
+    showApp();
+    bindNavigation(); bindUI();
+    await refresh();
+  }
+
+  function showSetup() {
+    document.getElementById('setup-screen').style.display = 'block';
+    document.getElementById('main-app').style.display = 'none';
+  }
+  function showApp() {
+    document.getElementById('setup-screen').style.display = 'none';
+    document.getElementById('main-app').style.display = 'flex';
+  }
+
+  async function saveUrl() {
+    const u = document.getElementById('setup-url').value.trim();
+    if (!u || !u.startsWith('http')) { setSetupStatus('Please paste a valid URL.', 'bad'); return; }
+    API.setUrl(u);
+    setSetupStatus('Connecting & initializing sheet…', 'good');
+    try {
+      await API.init();
+      await API.getAll(true);
+      setSetupStatus('Connected. Loading app…', 'good');
+      setTimeout(() => boot(), 500);
+    } catch (err) {
+      setSetupStatus('Connection failed: ' + err.message, 'bad');
+      API.clearUrl();
+    }
+  }
+
+  async function testUrl() {
+    const u = document.getElementById('setup-url').value.trim();
+    if (!u) { setSetupStatus('Paste a URL first.', 'bad'); return; }
+    API.setUrl(u);
+    setSetupStatus('Testing…', 'good');
+    try {
+      const r = await API.init();
+      setSetupStatus('✓ Connection works. ' + (r.message || ''), 'good');
+    } catch (err) {
+      setSetupStatus('✗ ' + err.message, 'bad');
+      API.clearUrl();
+    }
+  }
+
+  function setSetupStatus(msg, kind) {
+    const el = document.getElementById('setup-status');
+    el.textContent = msg;
+    el.style.color = kind === 'bad' ? 'var(--bad)' : (kind === 'good' ? 'var(--good)' : 'var(--text-faint)');
+  }
+
+  function disconnect() {
+    if (!confirm('Reset the API URL? You will need to paste it again.')) return;
+    API.clearUrl();
+    location.reload();
+  }
+
+  // ===== Nav =====
+  function bindNavigation() {
+    document.querySelectorAll('nav.tabs button').forEach(btn => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+  }
+  function switchView(name) {
+    state.currentView = name;
+    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+    if (state.data) renderView(name);
+  }
+  function bindUI() {
+    document.getElementById('entry-doctor').addEventListener('change', renderEntryProcedures);
+    document.getElementById('rep-doctor').addEventListener('change', renderReport);
+    document.getElementById('rep-period').addEventListener('change', renderReport);
+    document.getElementById('dashboard-period').addEventListener('change', renderDashboard);
+    document.getElementById('doc-payout-rule').addEventListener('change', () => renderDoctorParams());
+    const today = new Date().toISOString().substring(0, 10);
+    document.getElementById('entry-date').value = today;
+    document.getElementById('att-date').value = today;
+    document.getElementById('pay-date').value = today;
+  }
+
+  // ===== Refresh =====
+  async function refresh() {
+    try {
+      showToast('Loading…', 'good');
+      try { await API.init(); } catch (e) {}
+      state.data = await API.getAll(true);
+      populatePeriodSelectors();
+      populateDoctorSelectors();
+      renderView(state.currentView);
+    } catch (err) { showToast('Load failed: ' + err.message, 'bad'); }
+  }
+
+  function activeDoctors() { return state.data.doctors.filter(d => d.active === true || d.active === 'TRUE' || d.active === 'true'); }
+  function getDoctor(id) { return state.data.doctors.find(d => d.doctor_id === id); }
+
+  function populateDoctorSelectors() {
+    const docs = activeDoctors();
+    ['entry-doctor', 'att-doctor', 'rep-doctor', 'proc-doctor'].forEach(id => {
+      const sel = document.getElementById(id); if (!sel) return;
+      const prev = sel.value; sel.innerHTML = '';
+      docs.forEach(d => { const o = document.createElement('option'); o.value = d.doctor_id; o.textContent = d.name; sel.appendChild(o); });
+      if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    });
+  }
+  function generatePeriods() {
+    const now = new Date(); const periods = [];
+    for (let i = 0; i < 18; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      const label = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      periods.push({ value, label });
+    }
+    return periods;
+  }
+  function populatePeriodSelectors() {
+    const periods = generatePeriods();
+    ['rep-period', 'dashboard-period'].forEach(id => {
+      const sel = document.getElementById(id); const prev = sel.value; sel.innerHTML = '';
+      periods.forEach(p => { const o = document.createElement('option'); o.value = p.value; o.textContent = p.label; sel.appendChild(o); });
+      sel.value = prev || periods[0].value;
+    });
+  }
+
+  function renderView(name) {
+    if (name === 'dashboard') renderDashboard();
+    else if (name === 'entry') renderEntryProcedures();
+    else if (name === 'attendance') renderAttendance();
+    else if (name === 'report') renderReport();
+    else if (name === 'masters') renderMasters();
+  }
+
+  // ===== Dashboard =====
+  function renderDashboard() {
+    const period = document.getElementById('dashboard-period').value; if (!period) return;
+    document.getElementById('dashboard-period-label').textContent = 'Period: ' + period;
+    const tiles = document.getElementById('dashboard-tiles'); tiles.innerHTML = '';
+    const docs = activeDoctors();
+    if (!docs.length) { tiles.innerHTML = '<div class="empty">No active doctors. Add one in Masters.</div>'; return; }
+    docs.forEach(d => {
+      const r = PayoutEngine.calculate(d, period, state.data);
+      const tile = document.createElement('div'); tile.className = 'tile';
+      const pendingClass = r.pending > 0 ? 'pending' : 'paid-up';
+      tile.innerHTML = `
+        <div class="doctor-name">${escapeHtml(d.name)}</div>
+        <div class="doctor-spec">${escapeHtml(d.specialty || '')}</div>
+        <div class="stat-row"><span class="stat-label">Gross</span><span class="stat-val">${PayoutEngine.inr(r.totalGross)}</span></div>
+        <div class="stat-row"><span class="stat-label">Earned</span><span class="stat-val">${PayoutEngine.inr(r.earned)}</span></div>
+        <div class="stat-row"><span class="stat-label">Absences</span><span class="stat-val">${r.absenceCount}${r.absenceCount ? ' (−' + PayoutEngine.inr(r.totalDeduction) + ')' : ''}</span></div>
+        <div class="stat-row"><span class="stat-label">Payable</span><span class="stat-val">${PayoutEngine.inr(r.finalPayable)}</span></div>
+        <div class="stat-row"><span class="stat-label">Paid</span><span class="stat-val">${PayoutEngine.inr(r.totalPaid)}</span></div>
+        <div class="stat-row"><span class="stat-label">${r.pending > 0 ? 'Pending' : 'Status'}</span><span class="stat-val ${pendingClass}">${r.pending > 0 ? PayoutEngine.inr(r.pending) : (r.pending < 0 ? 'Overpaid ' + PayoutEngine.inr(-r.pending) : 'Settled')}</span></div>
+      `;
+      tile.addEventListener('click', () => {
+        document.getElementById('rep-doctor').value = d.doctor_id;
+        document.getElementById('rep-period').value = period;
+        switchView('report');
+      });
+      tiles.appendChild(tile);
+    });
+  }
+
+  // ===== Daily entry =====
+  function renderEntryProcedures() {
+    const docId = document.getElementById('entry-doctor').value;
+    const container = document.getElementById('entry-procedures'); container.innerHTML = '';
+    if (!docId) return;
+    const procs = state.data.procedures.filter(p => p.doctor_id === docId && (p.active === true || p.active === 'TRUE' || p.active === 'true'));
+    if (!procs.length) { container.innerHTML = '<div class="empty">No procedures defined for this doctor.</div>'; return; }
+    const wrap = document.createElement('div'); wrap.className = 'card';
+    wrap.style.padding = '14px 18px'; wrap.style.background = 'var(--bg-elev)';
+    wrap.innerHTML = '<div class="label">Procedures</div>';
+    procs.forEach(p => {
+      const isColl = p.tracks_collection_mode === true || p.tracks_collection_mode === 'TRUE' || p.tracks_collection_mode === 'true';
+      const row = document.createElement('div'); row.className = 'proc-input-row';
+      if (isColl) {
+        row.style.gridTemplateColumns = '1fr 90px 110px 110px';
+        row.innerHTML = `
+          <div><div class="name">${escapeHtml(p.procedure_name)}</div><div class="rate" style="text-align:left;">collection mode</div></div>
+          <input type="number" min="0" placeholder="Count" data-proc="${p.procedure_id}" data-field="count">
+          <input type="number" min="0" placeholder="Cash ₹" data-proc="${p.procedure_id}" data-field="cash">
+          <input type="number" min="0" placeholder="Online ₹" data-proc="${p.procedure_id}" data-field="online">
+        `;
+      } else {
+        row.innerHTML = `
+          <div class="name">${escapeHtml(p.procedure_name)}</div>
+          <div class="rate">${PayoutEngine.inr(Number(p.rate || 0))} ea</div>
+          <input type="number" min="0" placeholder="Count" data-proc="${p.procedure_id}" data-field="count">
+        `;
+      }
+      wrap.appendChild(row);
+    });
+    container.appendChild(wrap);
+    renderRecentEntries(docId);
+  }
+
+  function renderRecentEntries(docId) {
+    const container = document.getElementById('recent-entries');
+    const procById = Object.fromEntries(state.data.procedures.map(p => [p.procedure_id, p]));
+    const recent = state.data.daily.filter(l => l.doctor_id === docId)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+      .slice(0, 30);
+    if (!recent.length) { container.innerHTML = '<div class="empty">No entries yet.</div>'; return; }
+    let html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Procedure</th><th class="num">Count</th><th class="num">Cash</th><th class="num">Online</th><th class="num">Gross</th><th>Patient</th><th></th></tr></thead><tbody>';
+    recent.forEach(l => {
+      const p = procById[l.procedure_id]; if (!p) return;
+      const isColl = p.tracks_collection_mode === true || p.tracks_collection_mode === 'TRUE' || p.tracks_collection_mode === 'true';
+      const gross = isColl ? Number(l.cash_amount || 0) + Number(l.online_amount || 0) : Number(l.count || 0) * Number(p.rate || 0);
+      html += `<tr><td>${l.date}</td><td>${escapeHtml(p.procedure_name)}</td><td class="num">${l.count || ''}</td><td class="num">${l.cash_amount ? PayoutEngine.inr(l.cash_amount) : ''}</td><td class="num">${l.online_amount ? PayoutEngine.inr(l.online_amount) : ''}</td><td class="num">${PayoutEngine.inr(gross)}</td><td>${escapeHtml(l.patient_name || '')}</td><td><button class="btn btn-sm btn-danger" onclick="App.deleteEntry('${l.log_id}')">×</button></td></tr>`;
+    });
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+  }
+
+  async function saveEntry() {
+    const docId = document.getElementById('entry-doctor').value;
+    const date = document.getElementById('entry-date').value;
+    const patient = document.getElementById('entry-patient').value;
+    const mobile = document.getElementById('entry-mobile').value;
+    const notes = document.getElementById('entry-notes').value;
+    if (!docId || !date) { showToast('Pick doctor and date', 'bad'); return; }
+    const inputs = document.querySelectorAll('#entry-procedures input[data-proc]');
+    const byProc = {};
+    inputs.forEach(inp => {
+      const pid = inp.dataset.proc, field = inp.dataset.field, v = parseFloat(inp.value);
+      if (!byProc[pid]) byProc[pid] = {};
+      if (!isNaN(v) && v !== 0) byProc[pid][field] = v;
+    });
+    const toSave = [];
+    for (const pid in byProc) {
+      const f = byProc[pid]; if (Object.keys(f).length === 0) continue;
+      toSave.push({ date, doctor_id: docId, procedure_id: pid, count: f.count || 0, cash_amount: f.cash || 0, online_amount: f.online || 0, patient_name: patient, mobile, notes });
+    }
+    if (!toSave.length) { showToast('Enter at least one count or amount', 'bad'); return; }
+    try {
+      showToast('Saving…', 'good');
+      for (const e of toSave) await API.addDailyLog(e);
+      showToast('Saved ' + toSave.length + ' entr' + (toSave.length === 1 ? 'y' : 'ies'), 'good');
+      clearEntry(); await refresh(); switchView('entry');
+    } catch (err) { showToast('Save failed: ' + err.message, 'bad'); }
+  }
+
+  function clearEntry() {
+    document.querySelectorAll('#entry-procedures input').forEach(i => i.value = '');
+    document.getElementById('entry-patient').value = '';
+    document.getElementById('entry-mobile').value = '';
+    document.getElementById('entry-notes').value = '';
+  }
+  async function deleteEntry(id) {
+    if (!confirm('Delete this entry?')) return;
+    try { await API.deleteDailyLog(id); showToast('Deleted', 'good'); await refresh(); }
+    catch (err) { showToast(err.message, 'bad'); }
+  }
+
+  // ===== Attendance =====
+  function renderAttendance() {
+    const container = document.getElementById('att-list');
+    const recent = state.data.attendance.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
+    if (!recent.length) { container.innerHTML = '<div class="empty">No absences recorded.</div>'; return; }
+    const docMap = Object.fromEntries(state.data.doctors.map(d => [d.doctor_id, d.name]));
+    let html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Doctor</th><th>Status</th><th>Day</th><th>Notes</th><th></th></tr></thead><tbody>';
+    recent.forEach(a => {
+      html += `<tr><td>${a.date}</td><td>${escapeHtml(docMap[a.doctor_id] || a.doctor_id)}</td><td><span class="badge ${a.status === 'leave' ? 'warn' : 'bad'}">${a.status}</span></td><td>${PayoutEngine.dayName(a.date)}</td><td>${escapeHtml(a.notes || '')}</td><td><button class="btn btn-sm btn-danger" onclick="App.deleteAttendance('${a.id}')">×</button></td></tr>`;
+    });
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+  }
+  async function saveAttendance() {
+    const docId = document.getElementById('att-doctor').value;
+    const date = document.getElementById('att-date').value;
+    const status = document.getElementById('att-status').value;
+    const notes = document.getElementById('att-notes').value;
+    if (!docId || !date) { showToast('Pick doctor and date', 'bad'); return; }
+    try { await API.addAttendance({ date, doctor_id: docId, status, notes }); showToast('Recorded', 'good'); document.getElementById('att-notes').value = ''; await refresh(); }
+    catch (err) { showToast(err.message, 'bad'); }
+  }
+  async function deleteAttendance(id) {
+    if (!confirm('Delete this record?')) return;
+    try { await API.deleteAttendance(id); showToast('Deleted', 'good'); await refresh(); }
+    catch (err) { showToast(err.message, 'bad'); }
+  }
+
+  // ===== Report =====
+  function renderReport() {
+    const docId = document.getElementById('rep-doctor').value, period = document.getElementById('rep-period').value;
+    if (!docId || !period) { document.getElementById('report-body').innerHTML = '<div class="empty">Pick a doctor and period.</div>'; return; }
+    const doctor = getDoctor(docId);
+    if (!doctor) { document.getElementById('report-body').innerHTML = '<div class="empty">Doctor not found.</div>'; return; }
+    const r = PayoutEngine.calculate(doctor, period, state.data);
+    state.selectedReport = { doctor_id: docId, period };
+
+    const pendingTxt = r.pending > 0
+      ? `<span style="color:var(--accent);font-weight:700;">${PayoutEngine.inr(r.pending)} pending</span>`
+      : (r.pending < 0 ? `<span style="color:var(--bad);">Overpaid ${PayoutEngine.inr(-r.pending)}</span>` : `<span style="color:var(--good);">Settled</span>`);
+
+    let html = `
+      <div class="grid grid-4" style="margin-bottom: 20px;">
+        <div class="card"><div class="label">Doctor</div><div style="font-family:var(--display);font-size:20px;font-weight:600;">${escapeHtml(doctor.name)}</div><div style="color:var(--text-dim);font-size:12px;">${escapeHtml(doctor.specialty || '')}</div></div>
+        <div class="card"><div class="label">Gross billing</div><div style="font-family:var(--display);font-size:20px;font-weight:600;">${PayoutEngine.inr(r.totalGross)}</div></div>
+        <div class="card"><div class="label">Final payable</div><div style="font-family:var(--display);font-size:20px;font-weight:600;color:var(--accent);">${PayoutEngine.inr(r.finalPayable)}</div></div>
+        <div class="card"><div class="label">Pending</div><div style="font-family:var(--display);font-size:20px;font-weight:600;">${pendingTxt}</div></div>
+      </div>
+    `;
+
+    html += '<div class="card" style="margin-bottom:20px;"><h3 style="font-family:var(--display);font-size:19px;margin-bottom:14px;">Procedure totals</h3>';
+    if (r.procedures.length === 0 || r.procedures.every(p => p.gross === 0)) {
+      html += '<div class="empty">No entries this period.</div>';
+    } else {
+      html += '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Procedure</th><th class="num">Rate</th><th class="num">Count</th><th class="num">Cash</th><th class="num">Online</th><th class="num">Gross</th></tr></thead><tbody>';
+      r.procedures.forEach(p => {
+        if (p.count === 0 && p.gross === 0) return;
+        html += `<tr><td>${escapeHtml(p.name)}</td><td class="num">${p.tracks_collection ? '—' : PayoutEngine.inr(p.rate)}</td><td class="num">${p.count}</td><td class="num">${p.cash ? PayoutEngine.inr(p.cash) : '—'}</td><td class="num">${p.online ? PayoutEngine.inr(p.online) : '—'}</td><td class="num">${PayoutEngine.inr(p.gross)}</td></tr>`;
+      });
+      html += `<tr class="total-row"><td>Total</td><td class="num">—</td><td class="num"></td><td class="num">${r.totalCash ? PayoutEngine.inr(r.totalCash) : '—'}</td><td class="num">${r.totalOnline ? PayoutEngine.inr(r.totalOnline) : '—'}</td><td class="num">${PayoutEngine.inr(r.totalGross)}</td></tr></tbody></table></div>`;
+    }
+    html += '</div>';
+
+    html += '<div class="card" style="margin-bottom:20px;"><h3 style="font-family:var(--display);font-size:19px;margin-bottom:14px;">Payout calculation</h3><div class="breakdown">';
+    r.breakdown.forEach(b => { html += `<div class="row${b.emphasis ? ' emphasis' : ''}"><span class="lbl">${escapeHtml(b.label)}</span><span class="val">${PayoutEngine.inr(b.value)}</span></div>`; });
+    if (r.absenceCount > 0) html += `<div class="row" style="border-top:1px dashed var(--border);margin-top:8px;padding-top:10px;"><span class="lbl">Absences (${r.absenceCount} × ${PayoutEngine.inr(r.absenceDeductionPerDay)})</span><span class="val" style="color:var(--bad);">− ${PayoutEngine.inr(r.totalDeduction)}</span></div>`;
+    html += `<div class="row emphasis"><span class="lbl">Final payable</span><span class="val">${PayoutEngine.inr(r.finalPayable)}</span></div></div>`;
+    if (r.absences.length > 0) {
+      html += '<div class="label" style="margin-top:14px;">Absent days</div><div style="font-family:var(--mono);font-size:12px;color:var(--text-dim);margin-top:6px;">';
+      r.absences.forEach(a => { html += `<div>${a.date} (${PayoutEngine.dayName(a.date)}) — ${a.status}${a.notes ? ': ' + escapeHtml(a.notes) : ''}</div>`; });
+      html += '</div>';
+    }
+    html += '</div>';
+
+    if (r.dailyRows.length) {
+      html += '<div class="card" style="margin-bottom:20px;"><h3 style="font-family:var(--display);font-size:19px;margin-bottom:14px;">Daily log</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Day</th><th>Procedure</th><th class="num">Count</th><th class="num">Cash</th><th class="num">Online</th><th class="num">Gross</th><th>Patient</th></tr></thead><tbody>';
+      r.dailyRows.forEach(row => {
+        html += `<tr><td>${row.date}</td><td>${PayoutEngine.dayName(row.date)}</td><td>${escapeHtml(row.procedure_name)}</td><td class="num">${row.count || ''}</td><td class="num">${row.cash ? PayoutEngine.inr(row.cash) : ''}</td><td class="num">${row.online ? PayoutEngine.inr(row.online) : ''}</td><td class="num">${PayoutEngine.inr(row.gross)}</td><td>${escapeHtml(row.patient_name)}</td></tr>`;
+      });
+      html += '</tbody></table></div></div>';
+    }
+
+    html += '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;"><h3 style="font-family:var(--display);font-size:19px;">Payments made</h3>';
+    html += `<button class="btn btn-primary btn-sm" onclick="App.openPaymentModal('${docId}','${period}')">+ Record Payment</button></div>`;
+    if (r.payments.length === 0) {
+      html += '<div class="empty">No payments yet for this period.</div>';
+    } else {
+      html += '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Mode</th><th class="num">Amount</th><th>Notes</th><th></th></tr></thead><tbody>';
+      r.payments.forEach(p => { html += `<tr><td>${p.date}</td><td>${escapeHtml(p.mode || '')}</td><td class="num">${PayoutEngine.inr(p.amount)}</td><td>${escapeHtml(p.notes || '')}</td><td><button class="btn btn-sm btn-danger" onclick="App.deletePayment('${p.payment_id}')">×</button></td></tr>`; });
+      html += `<tr class="total-row"><td>Total paid</td><td></td><td class="num">${PayoutEngine.inr(r.totalPaid)}</td><td></td><td></td></tr></tbody></table></div>`;
+    }
+    html += '</div>';
+
+    document.getElementById('report-body').innerHTML = html;
+  }
+
+  function openPaymentModal(docId, period) {
+    document.getElementById('pay-doctor-id').value = docId;
+    document.getElementById('pay-period').value = period;
+    document.getElementById('pay-amount').value = '';
+    document.getElementById('pay-notes').value = '';
+    document.getElementById('payment-modal').classList.add('open');
+  }
+  async function savePayment() {
+    const doctor_id = document.getElementById('pay-doctor-id').value;
+    const period = document.getElementById('pay-period').value;
+    const date = document.getElementById('pay-date').value;
+    const amount = parseFloat(document.getElementById('pay-amount').value);
+    const mode = document.getElementById('pay-mode').value;
+    const notes = document.getElementById('pay-notes').value;
+    if (!amount || amount <= 0) { showToast('Enter a valid amount', 'bad'); return; }
+    try { await API.addPayment({ date, doctor_id, period, amount, mode, notes }); closeModal('payment-modal'); showToast('Payment recorded', 'good'); await refresh(); }
+    catch (err) { showToast(err.message, 'bad'); }
+  }
+  async function deletePayment(id) {
+    if (!confirm('Delete this payment?')) return;
+    try { await API.deletePayment(id); showToast('Deleted', 'good'); await refresh(); }
+    catch (err) { showToast(err.message, 'bad'); }
+  }
+
+  // ===== Masters =====
+  function renderMasters() {
+    let html = '';
+    if (!state.data.doctors.length) html = '<div class="empty">No doctors yet.</div>';
+    else {
+      html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Specialty</th><th>Off</th><th>Rule</th><th class="num">Absence ₹</th><th>Active</th><th></th></tr></thead><tbody>';
+      state.data.doctors.forEach(d => {
+        html += `<tr><td>${escapeHtml(d.name)}</td><td>${escapeHtml(d.specialty || '')}</td><td>${escapeHtml(d.weekly_off || 'None')}</td><td><span class="badge">${escapeHtml(d.payout_rule || '')}</span></td><td class="num">${d.absence_deduction || 0}</td><td>${(d.active === true || d.active === 'TRUE' || d.active === 'true') ? '<span class="badge good">Yes</span>' : '<span class="badge bad">No</span>'}</td><td><button class="btn btn-sm" onclick="App.editDoctor('${d.doctor_id}')">Edit</button> <button class="btn btn-sm btn-danger" onclick="App.deleteDoctor('${d.doctor_id}')">×</button></td></tr>`;
+      });
+      html += '</tbody></table></div>';
+    }
+    document.getElementById('doctors-table').innerHTML = html;
+
+    const docMap = Object.fromEntries(state.data.doctors.map(d => [d.doctor_id, d.name]));
+    if (!state.data.procedures.length) html = '<div class="empty">No procedures yet.</div>';
+    else {
+      html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Doctor</th><th>Procedure</th><th class="num">Rate</th><th>Mode</th><th>Active</th><th></th></tr></thead><tbody>';
+      state.data.procedures.forEach(p => {
+        const isColl = p.tracks_collection_mode === true || p.tracks_collection_mode === 'TRUE' || p.tracks_collection_mode === 'true';
+        html += `<tr><td>${escapeHtml(docMap[p.doctor_id] || p.doctor_id)}</td><td>${escapeHtml(p.procedure_name)}</td><td class="num">${isColl ? '—' : PayoutEngine.inr(Number(p.rate || 0))}</td><td>${isColl ? '<span class="badge warn">collection</span>' : '<span class="badge">count × rate</span>'}</td><td>${(p.active === true || p.active === 'TRUE' || p.active === 'true') ? '<span class="badge good">Yes</span>' : '<span class="badge bad">No</span>'}</td><td><button class="btn btn-sm" onclick="App.editProcedure('${p.procedure_id}')">Edit</button> <button class="btn btn-sm btn-danger" onclick="App.deleteProcedure('${p.procedure_id}')">×</button></td></tr>`;
+      });
+      html += '</tbody></table></div>';
+    }
+    document.getElementById('procedures-table').innerHTML = html;
+  }
+
+  function openDoctorModal() {
+    document.getElementById('doctor-modal-title').textContent = 'Add Doctor';
+    document.getElementById('doc-id').value = '';
+    document.getElementById('doc-name').value = '';
+    document.getElementById('doc-specialty').value = '';
+    document.getElementById('doc-weekly-off').value = 'Sunday';
+    document.getElementById('doc-absence-ded').value = 0;
+    document.getElementById('doc-payout-rule').value = 'flat_pct';
+    document.getElementById('doc-active').value = 'true';
+    renderDoctorParams();
+    document.getElementById('doctor-modal').classList.add('open');
+  }
+  function editDoctor(id) {
+    const d = getDoctor(id); if (!d) return;
+    document.getElementById('doctor-modal-title').textContent = 'Edit Doctor';
+    document.getElementById('doc-id').value = d.doctor_id;
+    document.getElementById('doc-name').value = d.name;
+    document.getElementById('doc-specialty').value = d.specialty || '';
+    document.getElementById('doc-weekly-off').value = d.weekly_off || '';
+    document.getElementById('doc-absence-ded').value = d.absence_deduction || 0;
+    document.getElementById('doc-payout-rule').value = d.payout_rule || 'flat_pct';
+    document.getElementById('doc-active').value = (d.active === true || d.active === 'TRUE' || d.active === 'true') ? 'true' : 'false';
+    let params = {}; try { params = JSON.parse(d.payout_params || '{}'); } catch (e) {}
+    renderDoctorParams(params);
+    document.getElementById('doctor-modal').classList.add('open');
+  }
+  function renderDoctorParams(existing) {
+    const rule = document.getElementById('doc-payout-rule').value;
+    const row = document.getElementById('doc-params-row'); const v = existing || {};
+    let h = '';
+    if (rule === 'min_guarantee_or_pct') {
+      h = `<div class="field"><label>Min guarantee (₹)</label><input type="number" id="param-min" value="${v.min || 125000}"></div><div class="field"><label>% share (e.g. 0.40)</label><input type="number" step="0.01" id="param-pct" value="${v.pct || 0.40}"></div>`;
+      row.className = 'form-row cols-2';
+    } else if (rule === 'slab') {
+      h = `<div class="field"><label>Fixed (₹)</label><input type="number" id="param-fixed" value="${v.fixed || 100000}"></div><div class="field"><label>Threshold (₹)</label><input type="number" id="param-threshold" value="${v.threshold || 200000}"></div><div class="field"><label>% above</label><input type="number" step="0.01" id="param-pct" value="${v.pct || 0.40}"></div>`;
+      row.className = 'form-row cols-3';
+    } else if (rule === 'pct_of_collection' || rule === 'flat_pct') {
+      h = `<div class="field"><label>% (0.50 for 50%, 1.00 for 100%)</label><input type="number" step="0.01" id="param-pct" value="${v.pct || 0.50}"></div>`;
+      row.className = 'form-row';
+    } else if (rule === 'fixed_monthly') {
+      h = `<div class="field"><label>Monthly (₹)</label><input type="number" id="param-amount" value="${v.amount || 50000}"></div>`;
+      row.className = 'form-row';
+    } else {
+      h = `<div class="field"><label style="color:var(--text-dim);">No params — uses procedure rates.</label></div>`;
+      row.className = 'form-row';
+    }
+    row.innerHTML = h;
+  }
+  function collectDoctorParams() {
+    const rule = document.getElementById('doc-payout-rule').value; const o = {};
+    if (rule === 'min_guarantee_or_pct') { o.min = parseFloat(document.getElementById('param-min').value) || 0; o.pct = parseFloat(document.getElementById('param-pct').value) || 0; }
+    else if (rule === 'slab') { o.fixed = parseFloat(document.getElementById('param-fixed').value) || 0; o.threshold = parseFloat(document.getElementById('param-threshold').value) || 0; o.pct = parseFloat(document.getElementById('param-pct').value) || 0; }
+    else if (rule === 'pct_of_collection' || rule === 'flat_pct') { o.pct = parseFloat(document.getElementById('param-pct').value) || 0; }
+    else if (rule === 'fixed_monthly') { o.amount = parseFloat(document.getElementById('param-amount').value) || 0; }
+    return o;
+  }
+  async function saveDoctor() {
+    const id = document.getElementById('doc-id').value;
+    const payload = {
+      name: document.getElementById('doc-name').value.trim(),
+      specialty: document.getElementById('doc-specialty').value.trim(),
+      weekly_off: document.getElementById('doc-weekly-off').value.trim(),
+      absence_deduction: parseFloat(document.getElementById('doc-absence-ded').value) || 0,
+      payout_rule: document.getElementById('doc-payout-rule').value,
+      payout_params: JSON.stringify(collectDoctorParams()),
+      active: document.getElementById('doc-active').value === 'true'
+    };
+    if (!payload.name) { showToast('Name required', 'bad'); return; }
+    try {
+      if (id) { payload.doctor_id = id; await API.updateDoctor(payload); }
+      else await API.addDoctor(payload);
+      closeModal('doctor-modal'); showToast('Saved', 'good'); await refresh();
+    } catch (err) { showToast(err.message, 'bad'); }
+  }
+  async function deleteDoctor(id) {
+    if (!confirm('Delete doctor?')) return;
+    try { await API.deleteDoctor(id); showToast('Deleted', 'good'); await refresh(); }
+    catch (err) { showToast(err.message, 'bad'); }
+  }
+  function openProcedureModal() {
+    document.getElementById('procedure-modal-title').textContent = 'Add Procedure';
+    document.getElementById('proc-id').value = '';
+    document.getElementById('proc-name').value = '';
+    document.getElementById('proc-rate').value = 0;
+    document.getElementById('proc-collection').value = 'false';
+    document.getElementById('proc-active').value = 'true';
+    document.getElementById('procedure-modal').classList.add('open');
+  }
+  function editProcedure(id) {
+    const p = state.data.procedures.find(x => x.procedure_id === id); if (!p) return;
+    document.getElementById('procedure-modal-title').textContent = 'Edit Procedure';
+    document.getElementById('proc-id').value = p.procedure_id;
+    document.getElementById('proc-doctor').value = p.doctor_id;
+    document.getElementById('proc-name').value = p.procedure_name;
+    document.getElementById('proc-rate').value = p.rate || 0;
+    document.getElementById('proc-collection').value = (p.tracks_collection_mode === true || p.tracks_collection_mode === 'TRUE' || p.tracks_collection_mode === 'true') ? 'true' : 'false';
+    document.getElementById('proc-active').value = (p.active === true || p.active === 'TRUE' || p.active === 'true') ? 'true' : 'false';
+    document.getElementById('procedure-modal').classList.add('open');
+  }
+  async function saveProcedure() {
+    const id = document.getElementById('proc-id').value;
+    const payload = {
+      doctor_id: document.getElementById('proc-doctor').value,
+      procedure_name: document.getElementById('proc-name').value.trim(),
+      rate: parseFloat(document.getElementById('proc-rate').value) || 0,
+      tracks_collection_mode: document.getElementById('proc-collection').value === 'true',
+      active: document.getElementById('proc-active').value === 'true'
+    };
+    if (!payload.procedure_name || !payload.doctor_id) { showToast('Doctor and name required', 'bad'); return; }
+    try {
+      if (id) { payload.procedure_id = id; await API.updateProcedure(payload); }
+      else await API.addProcedure(payload);
+      closeModal('procedure-modal'); showToast('Saved', 'good'); await refresh();
+    } catch (err) { showToast(err.message, 'bad'); }
+  }
+  async function deleteProcedure(id) {
+    if (!confirm('Delete procedure?')) return;
+    try { await API.deleteProcedure(id); showToast('Deleted', 'good'); await refresh(); }
+    catch (err) { showToast(err.message, 'bad'); }
+  }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  // ===== Exports =====
+  function exportPDF() {
+    const { doctor_id, period } = state.selectedReport;
+    if (!doctor_id || !period) { showToast('Open a report first', 'bad'); return; }
+    const doctor = getDoctor(doctor_id); const r = PayoutEngine.calculate(doctor, period, state.data);
+    const { jsPDF } = window.jspdf; const doc = new jsPDF();
+    const inr = (n) => 'Rs.' + Math.round(n).toLocaleString('en-IN');
+    doc.setFontSize(18); doc.text('Clinic — Doctor Payout Report', 14, 18);
+    doc.setFontSize(13); doc.text(doctor.name + '   |   ' + period, 14, 30);
+    doc.setFontSize(10); doc.setTextColor(110); doc.text(doctor.specialty || '', 14, 36); doc.setTextColor(20);
+    let y = 44;
+    doc.autoTable({
+      startY: y, theme: 'grid',
+      head: [['Summary', 'Amount']],
+      body: [
+        ['Gross billing', inr(r.totalGross)],
+        ['Earned (per rule)', inr(r.earned)],
+        ['Absence deduction', '- ' + inr(r.totalDeduction) + ' (' + r.absenceCount + ' day' + (r.absenceCount===1?'':'s') + ')'],
+        ['Final payable', inr(r.finalPayable)],
+        ['Total paid', inr(r.totalPaid)],
+        [r.pending >= 0 ? 'Pending' : 'Overpaid', inr(Math.abs(r.pending))]
+      ],
+      styles: { fontSize: 9 }, headStyles: { fillColor: [40, 40, 40] }
+    });
+    y = doc.lastAutoTable.finalY + 8;
+
+    if (r.procedures.some(p => p.gross > 0)) {
+      doc.autoTable({
+        startY: y, theme: 'grid',
+        head: [['Procedure', 'Rate', 'Count', 'Cash', 'Online', 'Gross']],
+        body: r.procedures.filter(p => p.gross > 0 || p.count > 0).map(p => [
+          p.name, p.tracks_collection ? '-' : inr(p.rate), p.count,
+          p.cash ? inr(p.cash) : '-', p.online ? inr(p.online) : '-', inr(p.gross)
+        ]),
+        foot: [['Total', '', '', r.totalCash ? inr(r.totalCash) : '-', r.totalOnline ? inr(r.totalOnline) : '-', inr(r.totalGross)]],
+        styles: { fontSize: 9 }, headStyles: { fillColor: [40, 40, 40] },
+        footStyles: { fillColor: [220, 220, 220], textColor: 20, fontStyle: 'bold' }
+      });
+      y = doc.lastAutoTable.finalY + 8;
+    }
+
+    doc.autoTable({
+      startY: y, theme: 'grid',
+      head: [['Payout calculation', 'Amount']],
+      body: r.breakdown.map(b => [b.label, inr(b.value)])
+        .concat(r.absenceCount > 0 ? [['Absences (' + r.absenceCount + ' x ' + inr(r.absenceDeductionPerDay) + ')', '- ' + inr(r.totalDeduction)]] : [])
+        .concat([['FINAL PAYABLE', inr(r.finalPayable)]]),
+      styles: { fontSize: 9 }, headStyles: { fillColor: [40, 40, 40] }
+    });
+    y = doc.lastAutoTable.finalY + 8;
+
+    if (r.dailyRows.length > 0) {
+      if (y > 230) { doc.addPage(); y = 20; }
+      doc.autoTable({
+        startY: y, theme: 'grid',
+        head: [['Date', 'Day', 'Procedure', 'Count', 'Cash', 'Online', 'Gross', 'Patient']],
+        body: r.dailyRows.map(row => [row.date, PayoutEngine.dayName(row.date), row.procedure_name, row.count || '', row.cash ? inr(row.cash) : '', row.online ? inr(row.online) : '', inr(row.gross), row.patient_name || '']),
+        styles: { fontSize: 8 }, headStyles: { fillColor: [40, 40, 40] }
+      });
+      y = doc.lastAutoTable.finalY + 8;
+    }
+
+    if (r.payments.length > 0) {
+      if (y > 240) { doc.addPage(); y = 20; }
+      doc.autoTable({
+        startY: y, theme: 'grid',
+        head: [['Date', 'Mode', 'Amount', 'Notes']],
+        body: r.payments.map(p => [p.date, p.mode || '', inr(p.amount), p.notes || '']),
+        foot: [['Total', '', inr(r.totalPaid), '']],
+        styles: { fontSize: 9 }, headStyles: { fillColor: [40, 40, 40] },
+        footStyles: { fillColor: [220, 220, 220], textColor: 20, fontStyle: 'bold' }
+      });
+    }
+    doc.setFontSize(8); doc.setTextColor(150);
+    doc.text('Generated ' + new Date().toLocaleString('en-IN'), 14, doc.internal.pageSize.height - 10);
+    doc.save(doctor.name.replace(/\s+/g, '_') + '_' + period + '.pdf');
+  }
+
+  function exportExcel() {
+    const { doctor_id, period } = state.selectedReport;
+    if (!doctor_id || !period) { showToast('Open a report first', 'bad'); return; }
+    const doctor = getDoctor(doctor_id); const r = PayoutEngine.calculate(doctor, period, state.data);
+    const wb = XLSX.utils.book_new();
+    const summary = [
+      ['Doctor', doctor.name], ['Specialty', doctor.specialty || ''], ['Period', period],
+      ['Generated', new Date().toLocaleString('en-IN')], [],
+      ['Summary', 'Amount (Rs.)'], ['Gross billing', r.totalGross], ['Earned (per rule)', r.earned],
+      ['Absences', r.absenceCount], ['Absence deduction', -r.totalDeduction],
+      ['Final payable', r.finalPayable], ['Total paid', r.totalPaid],
+      [r.pending >= 0 ? 'Pending' : 'Overpaid', Math.abs(r.pending)]
+    ];
+    const ws1 = XLSX.utils.aoa_to_sheet(summary); ws1['!cols'] = [{ wch: 28 }, { wch: 20 }];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Summary');
+
+    const procData = [['Procedure', 'Rate', 'Count', 'Cash', 'Online', 'Gross']];
+    r.procedures.forEach(p => { if (p.count > 0 || p.gross > 0) procData.push([p.name, p.tracks_collection ? '' : p.rate, p.count, p.cash, p.online, p.gross]); });
+    procData.push(['Total', '', '', r.totalCash, r.totalOnline, r.totalGross]);
+    const ws2 = XLSX.utils.aoa_to_sheet(procData); ws2['!cols'] = [{ wch: 22 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, ws2, 'Procedures');
+
+    const bdData = [['Payout calculation', 'Amount (Rs.)']];
+    r.breakdown.forEach(b => bdData.push([b.label, b.value]));
+    if (r.absenceCount > 0) bdData.push(['Absences (' + r.absenceCount + ' x ' + r.absenceDeductionPerDay + ')', -r.totalDeduction]);
+    bdData.push(['FINAL PAYABLE', r.finalPayable]);
+    const ws3 = XLSX.utils.aoa_to_sheet(bdData); ws3['!cols'] = [{ wch: 32 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, ws3, 'Calculation');
+
+    const dlData = [['Date', 'Day', 'Procedure', 'Count', 'Cash', 'Online', 'Gross', 'Patient', 'Mobile', 'Notes']];
+    r.dailyRows.forEach(row => dlData.push([row.date, PayoutEngine.dayName(row.date), row.procedure_name, row.count, row.cash, row.online, row.gross, row.patient_name, row.mobile, row.notes]));
+    const ws4 = XLSX.utils.aoa_to_sheet(dlData);
+    ws4['!cols'] = [{ wch: 12 }, { wch: 11 }, { wch: 22 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 22 }, { wch: 14 }, { wch: 24 }];
+    XLSX.utils.book_append_sheet(wb, ws4, 'Daily Log');
+
+    const pData = [['Date', 'Mode', 'Amount', 'Notes']];
+    r.payments.forEach(p => pData.push([p.date, p.mode, p.amount, p.notes]));
+    pData.push(['Total', '', r.totalPaid, '']);
+    const ws5 = XLSX.utils.aoa_to_sheet(pData); ws5['!cols'] = [{ wch: 12 }, { wch: 16 }, { wch: 12 }, { wch: 30 }];
+    XLSX.utils.book_append_sheet(wb, ws5, 'Payments');
+
+    if (r.absences.length) {
+      const aData = [['Date', 'Day', 'Status', 'Notes']];
+      r.absences.forEach(a => aData.push([a.date, PayoutEngine.dayName(a.date), a.status, a.notes]));
+      const ws6 = XLSX.utils.aoa_to_sheet(aData); ws6['!cols'] = [{ wch: 12 }, { wch: 11 }, { wch: 10 }, { wch: 24 }];
+      XLSX.utils.book_append_sheet(wb, ws6, 'Absences');
+    }
+    XLSX.writeFile(wb, doctor.name.replace(/\s+/g, '_') + '_' + period + '.xlsx');
+  }
+
+  // ===== Utils =====
+  function escapeHtml(s) { if (s === null || s === undefined) return ''; return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function showToast(msg, kind) {
+    const t = document.createElement('div'); t.className = 'toast ' + (kind || ''); t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; setTimeout(() => t.remove(), 300); }, 2500);
+  }
+
+  return {
+    boot, refresh, switchView, saveUrl, testUrl, disconnect,
+    saveEntry, clearEntry, deleteEntry,
+    saveAttendance, deleteAttendance,
+    openDoctorModal, editDoctor, saveDoctor, deleteDoctor,
+    openProcedureModal, editProcedure, saveProcedure, deleteProcedure,
+    openPaymentModal, savePayment, deletePayment,
+    closeModal, exportPDF, exportExcel
+  };
+})();
+
+window.App = App;
+window.addEventListener('DOMContentLoaded', App.boot);
+</script>
+</body>
+</html>
